@@ -3,6 +3,25 @@
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
 
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+if (!isset($_SESSION['admin_id'])) {
+    header("Location: ../login.php");
+    exit();
+}
+
+if (($_SESSION['admin_role'] ?? '') !== 'system_admin') {
+    if (($_SESSION['admin_role'] ?? '') === 'knowledge_base_manager') {
+        header("Location: ../knowledge_base/dashboard.php");
+        exit();
+    }
+
+    http_response_code(403);
+    exit("Access denied. You are not authorised to access this page.");
+}
+
 include("../includes/header.php");
 include("../includes/sidebar.php");
 
@@ -20,7 +39,7 @@ if (!isset($conn) || !$conn) {
 
         <h2 class="fw-bold mb-2">
 
-            Administrator Dashboard
+          System Administration Dashboard
 
         </h2>
 
@@ -38,8 +57,8 @@ if (!isset($conn) || !$conn) {
 
         <p class="text-secondary">
 
-            Monitor users, assessments, career recommendations, AI insights and overall system activities.
-
+Oversee platform security, user accounts, assessment activity,
+recommendation performance, feedback and system-wide operations.
         </p>
 
     </div>

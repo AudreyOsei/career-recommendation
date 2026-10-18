@@ -107,10 +107,12 @@ Back to History
 
 <div class="container py-5">
 
-<h2 class="mb-4">
-
-Career Recommendations
-
+<h2>
+    <?= htmlspecialchars(
+        (($assessment['pathway'] ?? '') === 'Academic')
+            ? 'Academic Recommendations'
+            : 'Career Recommendations'
+    ) ?>
 </h2>
 
 <?php while($career = mysqli_fetch_assoc($recommendations)): ?>

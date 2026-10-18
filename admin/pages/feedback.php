@@ -11,7 +11,6 @@ if (!isset($conn) || !$conn) {
     die("Database connection error");
 }
 
-
 if(isset($_GET['search'])){
 
     $search = mysqli_real_escape_string($conn,$search = $_GET['search']);

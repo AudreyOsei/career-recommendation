@@ -15,7 +15,7 @@
 <body class="bg-light">
 
 <!-- Navbar -->
-<nav class="navbar navbar-dark bg-primary shadow-sm">
+<nav class=" navbar navbar-dark bg-primary shadow-sm">
 
     <div class="container">
 
@@ -59,13 +59,12 @@
                       personalized career recommendation
                       based on your responses.
                     </p>
-
+                    
                     <a href="recommendation.php"
-                       class="btn btn-primary btn-lg">
-
-                        View Career Recommendation
-
+                         class="btn btn-primary btn-lg">
+                         View Career Recommendation
                     </a>
+                    
 
                 </div>
 

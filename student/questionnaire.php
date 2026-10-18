@@ -16,6 +16,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
     $_SESSION['career_data'] = [
 
+        'pathway' => $_POST['pathway'] ?? '',
+        'user_status' => $_POST['user_status'] ?? '',
         'fullname' => $_POST['fullname'] ?? '',
         'course' => $_POST['course'] ?? '',
         'level' => $_POST['level'] ?? '',
@@ -34,6 +36,12 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     ];
 
     // Save assessment to database
+
+    $pathway =
+        $_SESSION['career_data']['pathway'];
+
+    $user_status = 
+        $_SESSION['career_data']['user_status'];
 
     $fullname =
         $_SESSION['career_data']['fullname'];
@@ -97,6 +105,8 @@ $challenges =
     $sql = "
     INSERT INTO assessment_responses (
         user_id,
+        pathway,
+        user_status,
         fullname,
         course,
         level,
@@ -112,6 +122,8 @@ $challenges =
 
     VALUES (
         '$user_id',
+        '$pathway',
+        '$user_status',
         '$fullname',
         '$course',
         '$level',
@@ -154,6 +166,30 @@ if (mysqli_query($conn, $sql)) {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
           rel="stylesheet">
 
+<style>
+    .pathway-card .form-check {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .pathway-card .form-check-input {
+        float: none;
+        margin: 10px 0 0;
+        order: 2;
+    }
+
+    .pathway-card .form-check-label {
+        order: 0;
+    }
+
+    .pathway-card p {
+        order: 1;
+    }
+</style>
+
+
 </head>
 
 <body class="bg-light">
@@ -194,8 +230,153 @@ if (mysqli_query($conn, $sql)) {
                        career recommendations.
                     </p>
 
-                    <form method="POST">
+<!-- PATHWAY SELECTION -->
+ <form method="POST">
 
+<div class="mb-5">
+    <h4 class="fw-bold text-primary mb-3">
+        What type of guidance are you looking for?
+    </h4>
+
+    <p class="text-muted mb-4">
+        Select the option that best describes what you want help with.
+        Your choice will help the system provide a more relevant recommendation.
+    </p>
+
+    <div class="row g-4">
+
+        <div class="col-md-6">
+            <div class="card h-100 shadow-sm border pathway-card">
+                <div class="card-body text-center p-4">
+                    <div class="form-check">
+                        <input
+                            class="form-check-input"
+                            type="radio"
+                            name="pathway"
+                            id="career_Path"
+                            value="Career"
+                            required
+                        >
+
+                        <label
+                            class="form-check-label fw-bold fs-5"
+                            for="career_Path"
+                        >
+                            Career Path
+                        </label>
+                    </div>
+
+                    <p class="text-muted mt-3 mb-0">
+                        Get recommendations for suitable careers,
+                        occupations and professional development.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card h-100 shadow-sm border pathway-card">
+                <div class="card-body text-center p-4">
+                    <div class="form-check">
+                        <input
+                            class="form-check-input"
+                            type="radio"
+                            name="pathway"
+                            id="academic_Path"
+                            value="Academic"
+                            required
+                        >
+
+                        <label
+                            class="form-check-label fw-bold fs-5"
+                            for="academic_Path"
+                        >
+                            Academic Path
+                        </label>
+                    </div>
+
+                    <p class="text-muted mt-3 mb-0">
+                        Get recommendations for further study,
+                        academic development and suitable areas of study.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+    </div>
+
+    
+<!-- CURRENT STATUS SELECTION -->
+<div class="mb-5">
+    <h4 class="fw-bold text-primary mb-3">
+        What is your current status?
+    </h4>
+
+    <p class="text-muted mb-4">
+        Select the option that best describes your current position.
+        This helps us tailor your recommendations and next steps.
+    </p>
+
+    <div class="row g-3">
+        <div class="col-md-6">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body p-4">
+                    <div class="form-check">
+                        <input
+                            class="form-check-input"
+                            type="radio"
+                            name="user_status"
+                            id="student_status"
+                            value="Student"
+                            required
+                        >
+                        <label
+                            class="form-check-label fw-bold"
+                            for="student_status"
+                        >
+                            Student
+                        </label>
+                    </div>
+                    <p class="text-muted mt-2 mb-0">
+                        I am currently studying or pursuing a qualification.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body p-4">
+                    <div class="form-check">
+                        <input
+                            class="form-check-input"
+                            type="radio"
+                            name="user_status"
+                            id="graduate_status"
+                            value="Graduate"
+                            required
+                        >
+                        <label
+                            class="form-check-label fw-bold"
+                            for="graduate_status"
+                        >
+                            Graduate
+                        </label>
+                    </div>
+                    <p class="text-muted mt-2 mb-0">
+                        I have completed a qualification and am exploring
+                        career opportunities or further development.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+                        
                         <!-- SECTION 1 -->
                         <h4 class="fw-bold text-primary mb-4">
                             1. Personal Information

@@ -2,6 +2,8 @@
 
 require_once("../includes/config.php");
 
+
+
 function callGemini($prompt)
 {
     $url =
@@ -18,10 +20,17 @@ function callGemini($prompt)
 
     $options = [
         "http" => [
-            "header" => "Content-Type: application/json",
+            "header" =>
+                "Content-Type: application/json\r\n",
+
             "method" => "POST",
-            "content" => json_encode($data),
-            "ignore_errors" => true
+
+            "content" =>
+                json_encode($data),
+
+            "ignore_errors" => true,
+
+            "timeout" => 30
         ]
     ];
 
@@ -39,11 +48,23 @@ function callGemini($prompt)
         return false;
     }
 
-    $result = json_decode($response, true);
+    $result =
+        json_decode(
+            $response,
+            true
+        );
 
-    return $result['candidates'][0]['content']['parts'][0]['text']
+    return
+        $result['candidates'][0]['content']['parts'][0]['text']
         ?? false;
 }
+
+
+/*
+|--------------------------------------------------------------------------
+| Generate Personalised Career Explanation
+|--------------------------------------------------------------------------
+*/
 
 function generateCareerExplanation(
     $careerName,
@@ -52,86 +73,27 @@ function generateCareerExplanation(
     $aiProfile
 ) {
 
-    $prompt = "
+    $pathway =
+        $userData['pathway'] ?? 'Career Path';
 
-You are a career guidance assistant.
+    $course =
+        $userData['course'] ?? '';
 
-Career:
-$careerName
+    $level =
+        $userData['level'] ?? '';
 
-Student Information:
-Course: {$userData['course']}
-Level: {$userData['level']}
-Interests: " . implode(", ", $userData['interest']) . "
-Skill: {$userData['skill']}
-Environment: {$userData['environment']}
-Goals: " . implode(", ", $userData['goal']) . "
+    $interests =
+        $userData['interest'] ?? [];
 
-Student Reflections:
-Activities:
-{$userData['activities']}
+    $skill =
+        $userData['skill'] ?? '';
 
-Career Interest:
-{$userData['career_interest']}
+    $environment =
+        $userData['environment'] ?? '';
 
-Challenges:
-{$userData['challenges']}
+    $goals =
+        $userData['goal'] ?? [];
 
-AI Behaviour Analysis:
-
-Confidence:
-{$aiProfile['confidence']}
-
-Motivation:
-{$aiProfile['motivation']}
-
-
-
-Technical Score:
-{$aiProfile['technical']}
-
-Creativity Score:
-{$aiProfile['creativity']}
-
-Leadership Score:
-{$aiProfile['leadership']}
-
-Communication Score:
-{$aiProfile['communication']}
-
-Problem Solving Score:
-{$aiProfile['problem_solving']}
-
-
-AI Career Reasoning:
-
-Generate a personalised explanation.
-
-Do not simply repeat the questionnaire.
-
-Use both the questionnaire responses and the AI behavioural analysis.
-
-Acknowledge the student's strengths.
-
-If appropriate, acknowledge challenges without discouraging them.
-
-Explain WHY this career fits the student.
-
-Keep the explanation professional, encouraging and under 120 words.
-
-";
-
-  $response = callGemini($prompt);
-
-    if ($response === false) {
-        return $ruleExplanation;
-    }
-
-    return $response;
-}
-
-function analyzeUserProfile($userData)
-{
     $activities =
         $userData['activities'] ?? '';
 
@@ -141,30 +103,89 @@ function analyzeUserProfile($userData)
     $challenges =
         $userData['challenges'] ?? '';
 
+
+    /*
+    |--------------------------------------------------------------------------
+    | AI Behaviour Profile
+    |--------------------------------------------------------------------------
+    */
+
+    $confidence =
+        $aiProfile['confidence'] ?? 'Medium';
+
+    $motivation =
+        $aiProfile['motivation'] ?? 'Medium';
+
+    $technical =
+        $aiProfile['technical'] ?? 50;
+
+    $creativity =
+        $aiProfile['creativity'] ?? 50;
+
+    $leadership =
+        $aiProfile['leadership'] ?? 50;
+
+    $communication =
+        $aiProfile['communication'] ?? 50;
+
+    $problemSolving =
+        $aiProfile['problem_solving'] ?? 50;
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Gemini Prompt
+    |--------------------------------------------------------------------------
+    */
+
     $prompt = <<<PROMPT
 
-You are an experienced Career Psychologist, Career Counsellor and AI Career Recommendation Expert.
+You are an AI-supported career guidance assistant within a student
+career recommendation system.
 
-You are analysing a student's written responses from a career assessment questionnaire.
+The system has already selected the recommendation using structured
+assessment information and predefined matching rules.
 
-Your job is NOT simply to recommend careers.
+Your role is to explain the recommendation clearly and personally.
+Do not replace the system's recommendation with a different career.
 
-Your job is to understand the student's:
+Selected Pathway:
+$pathway
 
-• Personality
-• Emotional state
-• Motivation
-• Confidence
-• Communication ability
-• Technical aptitude
-• Creativity
-• Leadership potential
-• Problem-solving ability
-• Preferred working style
-• Preferred learning style
-• Career aspirations
+Recommended Career:
+$careerName
 
-Student Responses
+Student Information:
+Course: $course
+Level: $level
+
+Selected Interests:
+PROMPT;
+
+    $prompt .=
+        "\n" .
+        implode(", ", $interests);
+
+    $prompt .= <<<PROMPT
+
+
+Strongest Selected Skill:
+$skill
+
+Preferred Working Environment:
+$environment
+
+Career Goals:
+PROMPT;
+
+    $prompt .=
+        "\n" .
+        implode(", ", $goals);
+
+    $prompt .= <<<PROMPT
+
+
+Student's Written Responses
 
 Activities:
 $activities
@@ -175,73 +196,372 @@ $careerInterest
 Challenges:
 $challenges
 
-Carefully analyse the writing.
 
-Infer hidden characteristics where appropriate.
+AI-Supported Behavioural Analysis
 
-Do not simply repeat what the student wrote.
+Confidence:
+$confidence
 
-Based on your analysis, score the student objectively.
+Motivation:
+$motivation
 
-Return ONLY valid JSON.
+Technical Score:
+$technical/100
 
-{
-    "confidence":"High|Medium|Low",
-    "motivation":"High|Medium|Low",
-    "emotional_state":"text",
-    "personality":"text",
-    "work_style":"Independent|Team|Hybrid",
-    "learning_style":"Practical|Visual|Analytical|Collaborative",
+Creativity Score:
+$creativity/100
 
-    "technical":0,
-    "creativity":0,
-    "leadership":0,
-    "communication":0,
-    "problem_solving":0,
+Leadership Score:
+$leadership/100
 
-    "strengths":[
-        "",
-        "",
-        ""
-    ],
+Communication Score:
+$communication/100
 
-    "weaknesses":[
-        "",
-        "",
-        ""
-    ],
+Problem-Solving Score:
+$problemSolving/100
 
-    "recommended_careers":[
-        "",
-        "",
-        ""
-    ],
 
-    "reasoning":"Explain briefly why these careers fit this student."
-}
+Rule-Based Recommendation Reason:
 
-Important Rules
+$ruleExplanation
 
-• Scores must be between 0 and 100.
 
-• Return ONLY JSON.
+Instructions
 
-• Do not include markdown.
+1. Explain why the recommended career is relevant to this student.
 
-• Do not include explanations outside the JSON.
+2. Use the student's written responses where they provide useful
+   evidence, especially their activities, career interests and goals.
 
+3. Connect the explanation to the student's selected skills,
+   interests and preferred working environment.
+
+4. Mention relevant strengths shown by the assessment.
+
+5. If the student's challenges are relevant, acknowledge them
+   constructively without making negative psychological claims.
+
+6. Explain how the recommended career could support the student's
+   future development.
+
+7. Do not guarantee employment, salary, promotion or career success.
+
+8. Do not claim that the recommendation is professionally or
+   psychologically definitive.
+
+9. Do not simply repeat the questionnaire answers.
+
+10. Do not introduce information that is unsupported by the
+    student's assessment or the recommendation context.
+
+11. Keep the explanation professional, clear and encouraging.
+
+12. Keep the response below 120 words.
+
+Return only the explanation text.
 PROMPT;
 
-    $response = callGemini($prompt);
 
-    if ($response === false) {
-        return [];
+    /*
+    |--------------------------------------------------------------------------
+    | Call Gemini
+    |--------------------------------------------------------------------------
+    */
+
+    $response =
+        callGemini($prompt);
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Safe Fallback
+    |--------------------------------------------------------------------------
+    */
+
+    if ($response === false || trim($response) === '') {
+
+        return $ruleExplanation;
+
     }
 
-   echo "<h2>Gemini Raw Response</h2>";
-echo "<pre>";
-echo htmlspecialchars($response);
-echo "</pre>";
-exit();
+
+    return trim($response);
 }
+
+
+/*
+|--------------------------------------------------------------------------
+| Analyse User Profile
+|--------------------------------------------------------------------------
+*/
+
+function analyzeUserProfile($userData)
+{
+
+    $activities =
+        $userData['activities'] ?? '';
+
+    $careerInterest =
+        $userData['career_interest'] ?? '';
+
+    $challenges =
+        $userData['challenges'] ?? '';
+
+    $pathway =
+        $userData['pathway'] ?? 'Career Path';
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Profile Analysis Prompt
+    |--------------------------------------------------------------------------
+    */
+
+    $prompt = <<<PROMPT
+
+You are an AI-supported career recommendation assistant.
+
+Analyse the student's written assessment responses to identify
+assessment-relevant characteristics that can support a career
+recommendation.
+
+The system uses predefined recommendation rules as the main
+decision mechanism. Your analysis is supplementary and must not
+be treated as a professional psychological diagnosis.
+
+Selected Pathway:
+$pathway
+
+Student Activities:
+$activities
+
+Student Career Interest:
+$careerInterest
+
+Student Challenges:
+$challenges
+
+
+Assess the written responses in relation to:
+
+- motivation toward career development
+- confidence expressed in the responses
+- technical aptitude where supported
+- creativity where supported
+- leadership potential where supported
+- communication ability where supported
+- problem-solving ability where supported
+
+Do not diagnose the student.
+
+Do not make medical or psychological claims.
+
+Do not assume characteristics that are not reasonably supported
+by the written responses.
+
+Scores must be between 0 and 100.
+
+Return ONLY valid JSON using this structure:
+
+{
+    "confidence": "High|Medium|Low",
+    "motivation": "High|Medium|Low",
+
+    "technical": 0,
+    "creativity": 0,
+    "leadership": 0,
+    "communication": 0,
+    "problem_solving": 0,
+
+    "strengths": [
+        "",
+        "",
+        ""
+    ],
+
+    "development_areas": [
+        "",
+        "",
+        ""
+    ],
+
+    "recommended_careers": [
+        "",
+        "",
+        ""
+    ],
+
+    "reasoning": ""
+}
+
+Important:
+
+- Return only JSON.
+- Do not include markdown.
+- Do not include explanations outside the JSON.
+- Scores must be numerical values from 0 to 100.
+- Keep the analysis focused on career-related evidence.
+- Do not diagnose personality, emotional or medical conditions.
+PROMPT;
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Call Gemini
+    |--------------------------------------------------------------------------
+    */
+
+    $response =
+        callGemini($prompt);
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Gemini Failure
+    |--------------------------------------------------------------------------
+    */
+
+    if ($response === false || trim($response) === '') {
+
+        return [];
+
+    }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Clean Possible Markdown Wrapping
+    |--------------------------------------------------------------------------
+    |
+    | Gemini is instructed to return JSON only. However, if it still
+    | returns a fenced JSON block, remove the fences before decoding.
+    |
+    */
+
+    $response =
+        trim($response);
+
+    $response =
+        preg_replace(
+            '/^```(?:json)?\s*/i',
+            '',
+            $response
+        );
+
+    $response =
+        preg_replace(
+            '/\s*```$/',
+            '',
+            $response
+        );
+
+    $response =
+        trim($response);
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Decode JSON
+    |--------------------------------------------------------------------------
+    */
+
+    $profile =
+        json_decode(
+            $response,
+            true
+        );
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Validate JSON
+    |--------------------------------------------------------------------------
+    */
+
+    if (
+        !is_array($profile)
+    ) {
+
+        return [];
+
+    }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Ensure Required Fields Exist
+    |--------------------------------------------------------------------------
+    */
+
+    $profile['confidence'] =
+        $profile['confidence']
+        ?? 'Medium';
+
+    $profile['motivation'] =
+        $profile['motivation']
+        ?? 'Medium';
+
+    $profile['technical'] =
+        isset($profile['technical'])
+        ? (int)$profile['technical']
+        : 50;
+
+    $profile['creativity'] =
+        isset($profile['creativity'])
+        ? (int)$profile['creativity']
+        : 50;
+
+    $profile['leadership'] =
+        isset($profile['leadership'])
+        ? (int)$profile['leadership']
+        : 50;
+
+    $profile['communication'] =
+        isset($profile['communication'])
+        ? (int)$profile['communication']
+        : 50;
+
+    $profile['problem_solving'] =
+        isset($profile['problem_solving'])
+        ? (int)$profile['problem_solving']
+        : 50;
+
+    $profile['recommended_careers'] =
+        isset($profile['recommended_careers'])
+        && is_array($profile['recommended_careers'])
+            ? $profile['recommended_careers']
+            : [];
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Keep Scores Within Valid Range
+    |--------------------------------------------------------------------------
+    */
+
+    $scoreFields = [
+        'technical',
+        'creativity',
+        'leadership',
+        'communication',
+        'problem_solving'
+    ];
+
+    foreach ($scoreFields as $field) {
+
+        $profile[$field] =
+            max(
+                0,
+                min(
+                    100,
+                    (int)$profile[$field]
+                )
+            );
+
+    }
+
+
+    return $profile;
+}
+
 ?>

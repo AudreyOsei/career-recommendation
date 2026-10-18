@@ -1,3 +1,4 @@
+
 <?php
 session_start();
 
@@ -9,176 +10,267 @@ if (!isset($_SESSION['user_id'])) {
 require_once("../includes/db.php");
 
 if (!isset($conn) || !$conn) {
-    die("Database connection failed");
+    die("Database connection failed.");
 }
 
-$user_id = $_SESSION['user_id'];
+$user_id = (int) $_SESSION['user_id'];
 
 $sql = "
-
-SELECT
-
-assessment_responses.id,
-
-assessment_responses.created_at,
-
-MAX(recommendations.match_score) AS highest_score,
-
-SUBSTRING_INDEX(
-
-GROUP_CONCAT(
-recommendations.career_name
-ORDER BY recommendations.match_score DESC
-),
-
-',',
-
-1
-
-) AS top_career,
-
-COUNT(recommendations.recommendation_id)
-AS total_recommendations
-
-FROM assessment_responses
-
-INNER JOIN recommendations
-
-ON assessment_responses.id = recommendations.response_id
-
-WHERE assessment_responses.user_id = '$user_id'
-
-GROUP BY assessment_responses.id
-
-ORDER BY assessment_responses.created_at DESC
-
+    SELECT
+        ar.id,
+        ar.created_at,
+        ar.pathway,
+        MAX(r.match_score) AS highest_score,
+        SUBSTRING_INDEX(
+            GROUP_CONCAT(
+                r.career_name
+                ORDER BY r.match_score DESC
+                SEPARATOR ','
+            ),
+            ',',
+            1
+        ) AS top_recommendation,
+        COUNT(r.recommendation_id) AS total_recommendations
+    FROM assessment_responses ar
+    LEFT JOIN recommendations r
+        ON ar.id = r.response_id
+    WHERE ar.user_id = ?
+    GROUP BY ar.id, ar.created_at, ar.pathway
+    ORDER BY ar.created_at DESC
 ";
 
-$result = mysqli_query($conn, $sql);
+$stmt = mysqli_prepare($conn, $sql);
 
-if (!$result) {
-    die("SQL Error: " . mysqli_error($conn));
+if (!$stmt) {
+    error_log("History query preparation failed: " . mysqli_error($conn));
+    die("Unable to load your assessment history. Please try again later.");
 }
 
+mysqli_stmt_bind_param($stmt, "i", $user_id);
+
+if (!mysqli_stmt_execute($stmt)) {
+    error_log("History query execution failed: " . mysqli_stmt_error($stmt));
+    die("Unable to load your assessment history. Please try again later.");
+}
+
+$result = mysqli_stmt_get_result($stmt);
+
+if (!$result) {
+    die("Could not retrieve recommendation history.");
+}
 ?>
 
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<meta charset="UTF-8">
+    <title>My Recommendation History</title>
 
-<meta name="viewport"
-      content="width=device-width, initial-scale=1.0">
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
 
-<title>Recommendation History</title>
+    <style>
+        body {
+            min-height: 100vh;
+        }
 
-<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-rel="stylesheet">
+        .history-heading {
+            color: #212529;
+        }
 
+        .history-table th,
+        .history-table td {
+            vertical-align: middle;
+        }
+
+        @media print {
+            @page {
+                margin: 15mm;
+            }
+
+            body {
+                background: #fff !important;
+                color: #000 !important;
+                font-size: 11pt;
+            }
+
+            .no-print,
+            .navbar,
+            .action-column {
+                display: none !important;
+            }
+
+            .container {
+                width: 100% !important;
+                max-width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+
+            .history-heading {
+                color: #000 !important;
+                margin-bottom: 20px !important;
+            }
+
+            .table-responsive {
+                overflow: visible !important;
+            }
+
+            .history-table {
+                width: 100% !important;
+                border-collapse: collapse !important;
+            }
+
+            .history-table th,
+            .history-table td {
+                color: #000 !important;
+                background: #fff !important;
+                border: 1px solid #777 !important;
+                padding: 8px !important;
+            }
+
+            .history-table thead th {
+                font-weight: bold;
+            }
+
+            .badge {
+                color: #000 !important;
+                background: #fff !important;
+                border: 1px solid #777 !important;
+            }
+
+            tr {
+                break-inside: avoid;
+            }
+        }
+    </style>
 </head>
 
 <body class="bg-light">
 
-<nav class="navbar navbar-dark bg-primary">
+<nav class="navbar navbar-dark bg-primary no-print">
+    <div class="container">
+        <a href="../home.php" class="navbar-brand fw-bold">
+            Career Recommendation System
+        </a>
 
-<div class="container">
-
-<a href="../home.php"
-class="navbar-brand fw-bold">
-
-Career Recommendation System
-
-</a>
-
-<a href="../home.php"
-class="btn btn-light">
-
-Dashboard
-
-</a>
-
-</div>
-
+        <a href="../home.php" class="btn btn-light">
+            Dashboard
+        </a>
+    </div>
 </nav>
 
 <div class="container py-5">
 
-<h2 class="mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <h2 class="history-heading mb-0">My Recommendation History</h2>
 
-My Recommendation History
+        <button
+            type="button"
+            onclick="window.print()"
+            class="btn btn-outline-primary no-print"
+        >
+            Print / Save History
+        </button>
+    </div>
 
-</h2>
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover bg-white align-middle history-table">
 
-<div class="table-responsive">
+            <thead class="table-primary">
+                <tr>
+                    <th>Date</th>
+                    <th>Pathway</th>
+                    <th>Top Recommendation</th>
+                    <th>Total Recommendations</th>
+                    <th class="action-column">Action</th>
+                </tr>
+            </thead>
 
-<table class="table table-bordered table-hover bg-white">
+            <tbody>
+            <?php if (mysqli_num_rows($result) > 0): ?>
 
-<thead class="table-primary">
+                <?php while ($row = mysqli_fetch_assoc($result)): ?>
 
-<tr>
+                    <?php
+                    $pathwayValue = strtolower(
+                        trim((string) ($row['pathway'] ?? ''))
+                    );
 
-<th>Date</th>
+                    $isAcademic = in_array(
+                        $pathwayValue,
+                        ['academic', 'academic path'],
+                        true
+                    );
 
-<th>Top Recommendation</th>
+                    $pathwayLabel = $isAcademic
+                        ? 'Academic Path'
+                        : 'Career Path';
 
-<th>Total Recommendations</th>
+                    $topRecommendation = $row['top_recommendation']
+                        ?: 'Recommendations not generated yet';
+                    ?>
 
-<th>Action</th>
+                    <tr>
+                        <td>
+                            <?= !empty($row['created_at'])
+                                ? htmlspecialchars(
+                                    date("d M Y", strtotime($row['created_at']))
+                                )
+                                : 'N/A' ?>
+                        </td>
 
-</tr>
+                        <td>
+                            <span class="badge <?= $isAcademic
+                                ? 'text-bg-info'
+                                : 'text-bg-primary' ?>">
+                                <?= htmlspecialchars($pathwayLabel) ?>
+                            </span>
+                        </td>
 
-</thead>
+                        <td>
+                            <?= htmlspecialchars($topRecommendation) ?>
+                        </td>
 
-<tbody>
+                        <td>
+                            <?= (int) $row['total_recommendations'] ?>
+                        </td>
 
-<?php while($row = mysqli_fetch_assoc($result)): ?>
+                        <td class="action-column">
+                            <a
+                                href="view_recommendation.php?id=<?= (int) $row['id'] ?>"
+                                class="btn btn-primary btn-sm"
+                            >
+                                View
+                            </a>
+                        </td>
+                    </tr>
 
-<tr>
+                <?php endwhile; ?>
 
-<td>
+            <?php else: ?>
 
-<?= date("d M Y", strtotime($row['created_at'])) ?>
+                <tr>
+                    <td colspan="5" class="text-center py-4">
+                        You have not completed any assessments yet.
+                    </td>
+                </tr>
 
-</td>
+            <?php endif; ?>
+            </tbody>
 
-<td>
-
-<?= htmlspecialchars($row['top_career']) ?>
-
-</td>
-
-<td>
-
-<?= $row['total_recommendations'] ?>
-
-</td>
-
-<td>
-
-<a
-href="view_recommendation.php?id=<?= $row['id'] ?>"
-class="btn btn-primary btn-sm">
-
-View
-
-</a>
-
-</td>
-
-</tr>
-
-<?php endwhile; ?>
-
-</tbody>
-
-</table>
-
-</div>
+        </table>
+    </div>
 
 </div>
 
 </body>
-
 </html>
+
+<?php
+mysqli_stmt_close($stmt);
+?>
