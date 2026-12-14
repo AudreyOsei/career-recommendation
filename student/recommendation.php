@@ -68,33 +68,14 @@ $userData['pathway'] = $pathway;
 
 $userStatus = $userData['user_status'] ?? 'Not specified'; 
 
-$staticCareers = require("../database/career_data.php");
-
-if (!is_array($staticCareers)) {
-    $staticCareers = [];
-}
-
-$careersByName = [];
-foreach ($staticCareers as $staticCareer) {
-    if (!is_array($staticCareer) || empty($staticCareer['name'])) {
-        continue;
-    }
-
-    $key = strtolower(trim((string) $staticCareer['name']));
-    $staticCareer['category'] = $staticCareer['category'] ?? '';
-    $staticCareer['skills'] = is_array($staticCareer['skills'] ?? null)
-        ? $staticCareer['skills']
-        : [];
-    $staticCareer['environment'] = is_array($staticCareer['environment'] ?? null)
-        ? $staticCareer['environment']
-        : [];
-    $staticCareer['description'] = $staticCareer['description'] ?? '';
-    $careersByName[$key] = $staticCareer;
-}
+// Career Path recommendations use the Knowledge Base (MySQL) as the sole source.
+// Static career_data.php is intentionally not used for Career Path matching.
+$careers = [];
 
 $careerSql = "SELECT career_id, career_name, description, required_skills,
                      work_environment, category, is_active
               FROM careers
+              WHERE is_active = 1
               ORDER BY career_id ASC";
 $careerResult = mysqli_query($conn, $careerSql);
 
@@ -103,55 +84,36 @@ if (!$careerResult) {
     die('Unable to load career profiles. Please try again later.');
 }
 
+$splitCareerValues = static function ($value) {
+    $parts = is_array($value) ? $value : explode(',', (string) $value);
+    $parts = array_map(static function ($item) {
+        return trim((string) $item);
+    }, $parts);
+
+    return array_values(array_unique(array_filter($parts, static function ($item) {
+        return $item !== '';
+    })));
+};
+
 while ($row = mysqli_fetch_assoc($careerResult)) {
     $careerName = trim((string) ($row['career_name'] ?? ''));
     if ($careerName === '') {
         continue;
     }
 
-    $key = strtolower($careerName);
-
-    unset($careersByName[$key]);
-
-    if ((int) ($row['is_active'] ?? 0) !== 1) {
-        continue;
-    }
-
-    $splitValues = static function ($value) {
-        if (is_array($value)) {
-            $parts = $value;
-        } else {
-            $parts = explode(',', (string) $value);
-        }
-
-        $parts = array_map(static function ($item) {
-            return trim((string) $item);
-        }, $parts);
-
-        return array_values(array_unique(array_filter($parts, static function ($item) {
-            return $item !== '';
-        })));
-    };
-
-    $categories = $splitValues($row['category'] ?? '');
-    $skills = $splitValues($row['required_skills'] ?? '');
-    $environments = $splitValues($row['work_environment'] ?? '');
-
-    $careersByName[$key] = [
+    $categories = $splitCareerValues($row['category'] ?? '');
+    $careers[] = [
         'name' => $careerName,
-        'description' => (string) ($row['description'] ?? ''),
-        'category' => count($categories) > 1
-            ? $categories
-            : ($categories[0] ?? ''),
-        'skills' => $skills,
-        'environment' => $environments,
+        'description' => trim((string) ($row['description'] ?? '')),
+        'category' => count($categories) > 1 ? $categories : ($categories[0] ?? ''),
+        'skills' => $splitCareerValues($row['required_skills'] ?? ''),
+        'environment' => $splitCareerValues($row['work_environment'] ?? ''),
         'career_id' => (int) ($row['career_id'] ?? 0),
         'source' => 'database'
     ];
 }
 
 mysqli_free_result($careerResult);
-$careers = array_values($careersByName);
 
 $interests = $userData['interest'] ?? [];
 
@@ -160,6 +122,45 @@ $skill = $userData['skill'] ?? '';
 $environment = $userData['environment'] ?? '';
 
 $goals = $userData['goal'] ?? [];
+
+/*
+ * FUTURE-PROOF KNOWLEDGE BASE MATCHING:
+ * Categories are not hardcoded. Every active career loaded from MySQL is
+ * assessed using the profile fields entered by the Knowledge Base Admin.
+ * New categories and careers therefore require no PHP code changes.
+ */
+$normaliseKbText = static function ($value) {
+    $value = strtolower(trim((string) $value));
+    $value = str_replace(['&', '+'], [' and ', ' plus '], $value);
+    $value = preg_replace('/[^a-z0-9]+/', ' ', $value);
+    return trim(preg_replace('/\s+/', ' ', $value));
+};
+
+$kbMeaningfulTerms = static function ($value) use ($normaliseKbText) {
+    $stopWords = [
+        'and', 'or', 'the', 'for', 'with', 'from', 'into', 'your', 'you',
+        'are', 'was', 'were', 'this', 'that', 'have', 'has', 'will', 'can',
+        'ability', 'skills', 'skill', 'knowledge', 'work', 'working',
+        'good', 'strong', 'basic', 'professional', 'related'
+    ];
+    $terms = explode(' ', $normaliseKbText($value));
+    $terms = array_filter($terms, static function ($term) use ($stopWords) {
+        return strlen($term) >= 4 && !in_array($term, $stopWords, true);
+    });
+    return array_values(array_unique($terms));
+};
+
+$assessmentEvidence = implode(' ', [
+    is_array($interests) ? implode(' ', $interests) : (string) $interests,
+    (string) $skill,
+    (string) $environment,
+    is_array($goals) ? implode(' ', $goals) : (string) $goals,
+    (string) ($userData['career_interest'] ?? ''),
+    (string) ($userData['activities'] ?? ''),
+    (string) ($userData['challenges'] ?? '')
+]);
+$normalisedAssessmentEvidence = ' ' . $normaliseKbText($assessmentEvidence) . ' ';
+
 
 $recommendedCareers = [];
 
@@ -249,6 +250,95 @@ if (!$academicPathSelected) {
 
 
         $reasons = [];
+
+        /*
+         * Generic Knowledge Base matching. No category or career names are
+         * hardcoded: this works for current and future administrator entries.
+         */
+        $careerNameNorm = $normaliseKbText($career['name'] ?? '');
+        $careerCategoryValues = is_array($career['category'] ?? null)
+            ? $career['category'] : [$career['category'] ?? ''];
+        $careerSkillValues = is_array($career['skills'] ?? null) ? $career['skills'] : [];
+
+        $careerInterestNorm = $normaliseKbText($userData['career_interest'] ?? '');
+        if (
+            $careerNameNorm !== '' &&
+            (
+                ($careerInterestNorm !== '' &&
+                    ($careerInterestNorm === $careerNameNorm ||
+                     strpos($careerInterestNorm, $careerNameNorm) !== false ||
+                     strpos($careerNameNorm, $careerInterestNorm) !== false)) ||
+                strpos($normalisedAssessmentEvidence, ' ' . $careerNameNorm . ' ') !== false
+            )
+        ) {
+            $score += 50;
+            $reasons[] = "your stated career interest or assessment directly identifies this career";
+        }
+
+        // Category values are compared as entered, with generic token overlap.
+        $studentInterestValues = is_array($interests) ? $interests : [$interests];
+        if (!empty($userData['career_interest'])) {
+            $studentInterestValues[] = $userData['career_interest'];
+        }
+        $categoryMatched = false;
+        foreach ($careerCategoryValues as $careerCategory) {
+            $careerCategoryNorm = $normaliseKbText($careerCategory);
+            if ($careerCategoryNorm === '') continue;
+
+            foreach ($studentInterestValues as $studentInterest) {
+                $studentInterestNorm = $normaliseKbText($studentInterest);
+                if ($studentInterestNorm === '') continue;
+
+                if (
+                    $careerCategoryNorm === $studentInterestNorm ||
+                    strpos($studentInterestNorm, $careerCategoryNorm) !== false ||
+                    strpos($careerCategoryNorm, $studentInterestNorm) !== false ||
+                    count(array_intersect(
+                        $kbMeaningfulTerms($careerCategory),
+                        $kbMeaningfulTerms($studentInterest)
+                    )) >= 1
+                ) {
+                    $categoryMatched = true;
+                    break 2;
+                }
+            }
+        }
+        if ($categoryMatched) {
+            $score += 40;
+            $reasons[] = "the career category matches your selected interests";
+        }
+
+        // A specific required skill in the written assessment can qualify a
+        // career. Generic soft skills alone cannot trigger this match.
+        $genericSkills = [
+            'communication', 'teamwork', 'creativity', 'motivation',
+            'problem solving', 'interpersonal skills', 'time management',
+            'attention to detail', 'organisation', 'organization'
+        ];
+        $matchedSpecificSkills = [];
+        foreach ($careerSkillValues as $careerSkill) {
+            $careerSkillNorm = $normaliseKbText($careerSkill);
+            if ($careerSkillNorm === '' || in_array($careerSkillNorm, $genericSkills, true)) {
+                continue;
+            }
+            if (strpos($normalisedAssessmentEvidence, ' ' . $careerSkillNorm . ' ') !== false) {
+                $matchedSpecificSkills[$careerSkillNorm] = true;
+            }
+        }
+        if (!empty($matchedSpecificSkills)) {
+            $score += 40;
+            $reasons[] = "your assessment mentions required skills for this career";
+        }
+
+        // Distinctive description overlap supplements, but cannot by itself
+        // cause an unrelated career to be recommended.
+        $descriptionTerms = $kbMeaningfulTerms($career['description'] ?? '');
+        $evidenceTerms = $kbMeaningfulTerms($assessmentEvidence);
+        if (count(array_unique(array_intersect($descriptionTerms, $evidenceTerms))) >= 2) {
+            $score += 15;
+            $reasons[] = "your written responses relate to this career profile";
+        }
+
 
 
         if (
@@ -485,48 +575,8 @@ if (!$academicPathSelected) {
 
 
         }
+        // Gemini does not select careers; it only explains rule-based matches.
 
-
-
-        if (
-
-
-
-            in_array(
-
-
-
-                $career['name'],
-
-
-
-                $aiProfile['recommended_careers']
-
-
-
-            )
-
-
-
-        ) {
-
-
-
-            $score += 20;
-
-
-
-
-
-            $reasons[] =
-
-
-
-                "AI identified this career as a strong match based on your written responses";
-
-
-
-        }
 
 
         if (
@@ -698,13 +748,11 @@ if (!$academicPathSelected) {
 
 
 
-        if ($score >= 40) {
-
-
-
-
-
-            $career['score'] = $score;
+        // Keep the three strongest relevant options. This is a weighted match
+        // score (not a statistical probability). A minimum score prevents
+        // unrelated active profiles from being added just to fill the list.
+        if ($score >= 20) {
+            $career['score'] = min(100, $score);
 
 
 
@@ -795,27 +843,7 @@ if (!$academicPathSelected) {
     );
 
 
-    $recommendedCareers =
-
-
-
-        array_slice(
-
-
-
-            $recommendedCareers,
-
-
-
-            0,
-
-
-
-            5
-
-
-
-        );
+    $recommendedCareers = array_slice($recommendedCareers, 0, 3);
 
 
 
@@ -863,7 +891,11 @@ if (!$academicPathSelected) {
 
 
 
-                $aiProfile
+                $aiProfile,
+
+
+
+                $recommendedCareers[$i]['description'] ?? ''
 
 
 
@@ -1563,7 +1595,19 @@ function getNextSteps($careerName, $userStatus)
     <?php if ($pathway === 'Academic Path'): ?>
 
 
- <div class="mb-4">
+ <?php if (!empty($career['description'])): ?>
+
+                                <div class="mb-4">
+                                    <h5 class="fw-bold">Career Description</h5>
+                                    <p class="text-muted mb-0">
+                                        <?php echo nl2br(htmlspecialchars($career['description'])); ?>
+                                    </p>
+                                </div>
+
+                            <?php endif; ?>
+
+
+                            <div class="mb-4">
         <h3 class="fw-bold text-primary">
             Your Academic Recommendations
         </h3>
@@ -1701,6 +1745,12 @@ function getNextSteps($careerName, $userStatus)
 
    
 <div class="mt-4 d-flex flex-wrap gap-2">
+
+    <button type="button"
+        onclick="window.print();"
+        class="btn btn-outline-secondary">
+    Print / Save Recommendation
+</button>
 
     <a href="questionnaire.php"
        class="btn btn-outline-primary">

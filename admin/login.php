@@ -72,7 +72,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Administrator Login</title>
+    <title>Administrator's Login</title>
 
     <link
         href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
@@ -116,7 +116,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             <i class="bi bi-shield-lock-fill logo"></i>
 
             <h3 class="fw-bold mt-3">
-                Administrator Login
+                Administrator's Login
             </h3>
 
             <p class="text-muted">
@@ -154,10 +154,17 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     required>
             </div>
 
+              <div class="text-end mb-3">
+    <a href="../forgot_password.php" class="text-decoration-none">
+        Forgot Password?
+    </a>
+</div>
+
             <button type="submit" class="btn btn-primary w-100">
                 <i class="bi bi-box-arrow-in-right"></i>
                 Login
             </button>
+
 
         </form>
 

@@ -1,6 +1,6 @@
 <?php
 
-require_once("../includes/config.php");
+require_once __DIR__ . "/../includes/config.php";
 
 
 
@@ -37,12 +37,12 @@ function callGemini($prompt)
     $context =
         stream_context_create($options);
 
-    $response =
-        @file_get_contents(
-            $url,
-            false,
-            $context
-        );
+    try {
+        $response = @file_get_contents($url, false, $context);
+    } catch (Throwable $e) {
+        error_log('Gemini API request failed: ' . $e->getMessage());
+        return false;
+    }
 
     if ($response === false) {
         return false;
@@ -70,7 +70,8 @@ function generateCareerExplanation(
     $careerName,
     $userData,
     $ruleExplanation,
-    $aiProfile
+    $aiProfile,
+    $careerDescription = ''
 ) {
 
     $pathway =
@@ -154,6 +155,9 @@ $pathway
 
 Recommended Career:
 $careerName
+
+Knowledge Base Career Description (provided by the Knowledge Base Administrator):
+$careerDescription
 
 Student Information:
 Course: $course
@@ -251,12 +255,17 @@ Instructions
 
 9. Do not simply repeat the questionnaire answers.
 
-10. Do not introduce information that is unsupported by the
-    student's assessment or the recommendation context.
+10. Use the Knowledge Base career description as the authoritative
+    source for what this career involves.
 
-11. Keep the explanation professional, clear and encouraging.
+11. Do not invent duties, qualifications, salary information or career
+    facts that are not supported by the Knowledge Base description.
 
-12. Keep the response below 120 words.
+12. Do not introduce a different career or change the selected career.
+
+13. Keep the explanation professional, clear and encouraging.
+
+14. Keep the response below 120 words.
 
 Return only the explanation text.
 PROMPT;
